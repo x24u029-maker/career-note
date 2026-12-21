@@ -2,8 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, Logo, CompanyBadge, Tag, SectionTitle } from './ui.jsx';
 import { stages, eventTypes, colors, isClosed, localDate, displayDate, relativeDay, loadWorkspace, saveWorkspace, upcomingEvents, actionStatuses } from './data.js';
 import { MailImport, ReviewEditor } from './ReviewFlow.jsx';
+import { analyzeMail } from './analyzeMail.js';
+import { applyAnalysisResult } from './applyAnalysis.js';
+import { gmailReference } from './mailDraft.js';
 import { canUpdateStage } from './mailDraft.js';
-import { cloudConfigured, getCloudRepository, saveCloudChanges, getUserEmail, signIn, signOut } from './cloudStore.js';
+import { cloudConfigured, getMailGenerator, getCloudRepository, saveCloudChanges, getUserEmail, signIn, signOut } from './cloudStore.js';
 import LoginForm from './LoginForm.jsx';
 import FollowUps, { dueLabel } from './FollowUps.jsx';
 
@@ -260,6 +263,16 @@ export default function Workspace() {
   const reviews = data.reviews || [];
   const pendingReviews = reviews.filter(r => r.status === 'pending');
   const addReview = draft => commit({ ...data, reviews: [...reviews, { ...draft, id: id() }] }, '確認待ちに追加しました。');
+  // Runs only after the user confirms in the import dialog; the mail text is sent to Gemini via Supabase.
+  const analyzeAndAdd = async form => {
+    if (mode !== 'cloud' || !userEmail) throw new Error('AI解析にはクラウドワークスペースへのログインが必要です。');
+    const ref = gmailReference(form.url);
+    const result = await analyzeMail({ subject: form.subject, body: form.body, companies: data.companies, events: data.events, reviews, messageId: ref.messageId, mailUrl: ref.url }, getMailGenerator());
+    const draft = { subject: form.subject, title: form.subject.trim().slice(0, 120), type: 'その他', date: '', time: '', result: '', action: '', actionDue: '', memo: '', source: 'Gmail', messageId: ref.messageId, mailUrl: ref.url, companyId: '' };
+    const outcome = applyAnalysisResult(result, { data, draft, makeId: id });
+    if (!outcome.changed) { setMessage(outcome.message); return outcome.message; }
+    return (await commit(outcome.data, outcome.message)) ? '' : '保存できませんでした。';
+  };
   const updateReview = (record, status = 'pending') => {
     const next = reviews.map(r => r.id === record.id ? { ...r, ...record, status } : r);
     return commit({ ...data, reviews: next }, status === 'dismissed' ? '見送りとして記録しました。' : '候補を保存しました。');
@@ -356,7 +369,7 @@ export default function Workspace() {
       <footer>{mode === 'demo' ? 'サンプルデータは個人データと分けて保存されます。' : mode === 'cloud' ? '企業・イベントはSupabaseに保存します。記録メモと確認待ちはこのブラウザーに保存します。' : 'データはこのブラウザーに保存されます。別の端末とは同期されません。'}</footer>
       </div>
     </main>
-    {editor?.kind === 'import' ? <MailImport close={close} create={{ companies: data.companies, save: addReview }} reviews={reviews} error={loadError || (message.startsWith('保存できません') ? message : '')}/>
+    {editor?.kind === 'import' ? <MailImport close={close} analyze={mode === 'cloud' && userEmail ? analyzeAndAdd : null} create={{ companies: data.companies, save: addReview }} reviews={reviews} events={data.events} error={loadError || (message.startsWith('保存できません') ? message : '')}/>
       : editor?.kind === 'review' ? <ReviewEditor key={editor.item.id} review={editor.item} data={data} close={close} save={updateReview} approve={approveReview} dismiss={dismissReview} error={loadError || (message.startsWith('保存できません') ? message : '')}/>
       : editor && <Editor key={editor.kind + (editor.item?.id || 'new')} editor={editor} data={data} close={close} save={save} createCompany={newCompany} error={loadError || (message.startsWith('保存できません') ? message : '')}/>}
   </div>;

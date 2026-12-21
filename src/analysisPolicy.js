@@ -1,10 +1,10 @@
 import { eventTypes, stages, localDate } from './data.js';
-import { canUpdateStage, parseMailDraft, duplicateMail, findDates } from './mailDraft.js';
+import { canUpdateStage, parseMailDraft, hasProcessedMail, findDates } from './mailDraft.js';
 
 // Evaluate a structured analysis locally. The original text is never returned.
 export function planAnalysis({ analysis, text = '', companies, events = [], reviews = [], messageId, mailUrl = '', today = localDate() }) {
   if (!messageId) return { status: 'pending', reason: 'メール識別子がありません。' };
-  if (duplicateMail(reviews, messageId) || events.some(e => e.messageId === messageId)) return { status: 'duplicate' };
+  if (hasProcessedMail(reviews, events, messageId, { retryFailed: true })) return { status: 'duplicate' };
   const a = analysis || {};
   const company = companies.find(c => c.id === a.companyId);
   const evidence = a.evidence || {};
@@ -21,7 +21,9 @@ export function planAnalysis({ analysis, text = '', companies, events = [], revi
   // Hedged or unclear results must be checked by a person.
   const clearResult = a.type !== '選考結果'
     || (quoted(a.result) && /合格|内定|通過|見送/.test(a.result) && !/場合|可能性|予定|追って|次第/.test(a.result));
-  const confirmed = company && clearResult && a.uncertain === false && a.needsDecision === false
+  // Invitations asking whether the recipient will attend need a human decision.
+  const participationDecision = a.type === '説明会' && /参加の可否|参加可否|出欠(?:の|を|について)|参加するか|参加いただけるか|参加をご希望/.test(text);
+  const confirmed = company && clearResult && !participationDecision && a.uncertain === false && a.needsDecision === false
     && eventTypes.includes(a.type) && a.type !== 'その他' && typeof a.title === 'string' && a.title.trim()
     && quoted(evidence.company) && evidence.company.includes(company.name)
     && quoted(evidence.type) && typeWords[a.type].test(evidence.type)

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMailDraft, gmailReference, duplicateMail, canUpdateStage } from './mailDraft.js';
+import { parseMailDraft, gmailReference, duplicateMail, canUpdateStage, hasProcessedMail } from './mailDraft.js';
 
 test('extracts an explicit company, date and time without retaining the body', () => {
   const draft = parseMailDraft({
@@ -43,4 +43,11 @@ test('extracts a deadline and explains what needs checking', () => {
   assert.equal(draft.actionDue, '2027-01-10');
   assert.equal(draft.date, '');
   for (const reason of ['企業を特定できません。', '日付が複数あります。', '説明会に参加するか判断してください。']) assert.ok(draft.reasons.includes(reason));
+});
+
+test('detects a message already recorded as an event or review', () => {
+  assert.equal(hasProcessedMail([], [{ messageId: 'abc' }], 'abc'), true);
+  assert.equal(hasProcessedMail([{ messageId: 'abc' }], [], 'abc'), true);
+  assert.equal(hasProcessedMail([], [{ messageId: '' }], ''), false);
+  assert.equal(hasProcessedMail([], [{ messageId: 'abc' }], 'def'), false);
 });

@@ -54,3 +54,12 @@ test('holds a hedged selection result even when it has a date', () => {
   const clear = text + ' 合格です';
   assert.equal(planAnalysis({ ...input, text: clear, analysis: { ...analysis, result: '合格です' } }).status, 'confirmed');
 });
+
+test('holds invitations that require an attendance decision', () => {
+  const text = '株式会社A 会社説明会 2027年1月5日 参加の可否をご返信ください。';
+  const analysis = { companyId: 'c1', type: '説明会', title: '会社説明会', date: '2027-01-05',
+    uncertain: false, needsDecision: false,
+    evidence: { company: '株式会社A', type: '会社説明会', date: '2027年1月5日' } };
+  assert.equal(planAnalysis({ ...input, text, analysis }).status, 'pending');
+  assert.equal(planAnalysis({ ...input, text: '株式会社A 会社説明会 2027年1月5日 開催のお知らせ', analysis }).status, 'confirmed');
+});
