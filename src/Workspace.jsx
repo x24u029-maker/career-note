@@ -356,7 +356,7 @@ export default function Workspace() {
       <footer>{mode === 'demo' ? 'サンプルデータは個人データと分けて保存されます。' : mode === 'cloud' ? '企業・イベントはSupabaseに保存します。記録メモと確認待ちはこのブラウザーに保存します。' : 'データはこのブラウザーに保存されます。別の端末とは同期されません。'}</footer>
       </div>
     </main>
-    {editor?.kind === 'import' ? <MailImport close={close} create={{ companies: data.companies, save: addReview }} reviews={reviews} error={loadError || (message.startsWith('保存できません') ? message : '')}/>
+    {editor?.kind === 'import' ? <MailImport close={close} create={{ companies: data.companies, save: addReview }} reviews={reviews} events={data.events} error={loadError || (message.startsWith('保存できません') ? message : '')}/>
       : editor?.kind === 'review' ? <ReviewEditor key={editor.item.id} review={editor.item} data={data} close={close} save={updateReview} approve={approveReview} dismiss={dismissReview} error={loadError || (message.startsWith('保存できません') ? message : '')}/>
       : editor && <Editor key={editor.kind + (editor.item?.id || 'new')} editor={editor} data={data} close={close} save={save} createCompany={newCompany} error={loadError || (message.startsWith('保存できません') ? message : '')}/>}
   </div>;
