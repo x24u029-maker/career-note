@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Icon } from './ui.jsx';
 import { stages, eventTypes } from './data.js';
-import { parseMailDraft, duplicateMail, canUpdateStage } from './mailDraft.js';
+import { parseMailDraft, hasProcessedMail, canUpdateStage } from './mailDraft.js';
 
 function Dialog({ title, close, error, children }) {
   useEffect(() => {
@@ -23,7 +23,7 @@ function TextField({ label, value, change, type = 'text', required = false, mult
       : <input required={required} type={type} value={value} onChange={e => change(e.target.value)} placeholder={placeholder}/>}
   </label>;
 }
-export function MailImport({ close, create, reviews, error }) {
+export function MailImport({ close, create, reviews, events = [], error }) {
   const [form, setForm] = useState({ subject: '', body: '', url: '' });
   const [problem, setProblem] = useState('');
   const change = key => value => setForm(f => ({ ...f, [key]: value }));
@@ -31,7 +31,7 @@ export function MailImport({ close, create, reviews, error }) {
     e.preventDefault();
     try {
       const draft = parseMailDraft(form, create.companies);
-      if (duplicateMail(reviews, draft.messageId)) { setProblem('このメールリンクは登録済みです。確認待ち・処理済みの一覧を確認してください。'); return; }
+      if (hasProcessedMail(reviews, events, draft.messageId)) { setProblem('このメールリンクは登録済みです。企業の履歴または確認待ち・処理済みの一覧を確認してください。'); return; }
       create.save(draft);
     } catch (err) { setProblem(err.message); }
   };
