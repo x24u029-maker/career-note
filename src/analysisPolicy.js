@@ -1,10 +1,10 @@
 import { eventTypes, stages, localDate } from './data.js';
-import { canUpdateStage, parseMailDraft, duplicateMail, findDates } from './mailDraft.js';
+import { canUpdateStage, parseMailDraft, hasProcessedMail, findDates } from './mailDraft.js';
 
 // Evaluate a structured analysis locally. The original text is never returned.
 export function planAnalysis({ analysis, text = '', companies, events = [], reviews = [], messageId, mailUrl = '', today = localDate() }) {
   if (!messageId) return { status: 'pending', reason: 'メール識別子がありません。' };
-  if (duplicateMail(reviews, messageId) || events.some(e => e.messageId === messageId)) return { status: 'duplicate' };
+  if (hasProcessedMail(reviews, events, messageId)) return { status: 'duplicate' };
   const a = analysis || {};
   const company = companies.find(c => c.id === a.companyId);
   const evidence = a.evidence || {};
