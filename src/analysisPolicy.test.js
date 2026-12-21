@@ -63,3 +63,16 @@ test('holds invitations that require an attendance decision', () => {
   assert.equal(planAnalysis({ ...input, text, analysis }).status, 'pending');
   assert.equal(planAnalysis({ ...input, text: '株式会社A 会社説明会 2027年1月5日 開催のお知らせ', analysis }).status, 'confirmed');
 });
+
+test('registers a clear deadline-only test task without changing the stage', () => {
+  const text = '株式会社A SPIの受検をお願いします。受検期限は2027年1月20日です。';
+  const analysis = { companyId: 'c1', type: 'その他', title: 'SPI受検', date: '', time: '',
+    action: 'SPIの受検をお願いします', actionDue: '2027-01-20', stage: '一次面接',
+    uncertain: false, needsDecision: false,
+    evidence: { company: '株式会社A', type: 'SPI', actionDue: '2027年1月20日', stage: '' } };
+  const result = planAnalysis({ ...input, text, analysis });
+  assert.equal(result.status, 'confirmed');
+  assert.equal(result.candidate.actionDue, '2027-01-20');
+  assert.equal(result.stage, '');
+  assert.equal(planAnalysis({ ...input, text, analysis: { ...analysis, needsDecision: true } }).status, 'pending');
+});
