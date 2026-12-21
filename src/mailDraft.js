@@ -1,0 +1,47 @@
+import { eventTypes, localDate } from './data.js';
+
+export function gmailReference(value = '') {
+  if (!value.trim()) return { url: '', messageId: '' };
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' || url.hostname !== 'mail.google.com' || !url.pathname.startsWith('/mail/')) throw new Error();
+    const messageId = url.hash.split('/').at(-1);
+    if (!/^[a-zA-Z0-9_-]{8,}$/.test(messageId || '')) throw new Error();
+    return { url: url.href, messageId };
+  } catch { throw new Error('Gmailのメールリンクを確認してください。'); }
+}
+
+export function parseMailDraft({ subject = '', body = '', url = '' }, companies = []) {
+  const reference = gmailReference(url);
+  const text = subject + '\n' + body;
+  const matches = companies.filter(c => c.name && text.includes(c.name)).sort((a,b) => b.name.length - a.name.length);
+  const distinct = matches.filter(c => !matches.some(other => other.id !== c.id && other.name.includes(c.name) && other.name.length > c.name.length));
+  const type = /内定|不合格|選考結果|合否/.test(text) ? '選考結果'
+    : /面接/.test(text) ? '面接' : /説明会/.test(text) ? '説明会'
+    : /書類|提出期限/.test(text) ? '書類提出' : 'その他';
+  const dates = [...text.matchAll(/(\d{4})[年/-](\d{1,2})[月/-](\d{1,2})日?/g)];
+  const dateKeys = [...new Set(dates.map(m => [m[1], m[2].padStart(2, '0'), m[3].padStart(2, '0')].join('-')))];
+  let date = '';
+  if (dateKeys.length === 1) {
+    const candidate = dateKeys[0];
+    const parsed = new Date(candidate + 'T12:00:00');
+    if (!Number.isNaN(parsed.getTime()) && localDate(0, parsed) === candidate) date = candidate;
+  }
+  const clock = text.match(/(?:^|[^\d])(\d{1,2})[:時](\d{2})?分?/);
+  const time = clock && Number(clock[1]) < 24 && Number(clock[2] || 0) < 60
+    ? clock[1].padStart(2, '0') + ':' + (clock[2] || '00') : '';
+  return {
+    companyId: distinct.length === 1 ? distinct[0].id : '', type: eventTypes.includes(type) ? type : 'その他',
+    title: subject.trim().slice(0, 120) || type, date, time, result: '', action: '', memo: '',
+    mailUrl: reference.url, messageId: reference.messageId, status: 'pending',
+  };
+}
+
+export function duplicateMail(reviews, messageId) {
+  return Boolean(messageId && reviews.some(r => r.messageId === messageId));
+}
+
+// Only an explicit review may update the current stage. Older records cannot do so.
+export function canUpdateStage(date, companyEvents, today = localDate()) {
+  return Boolean(date && date >= today && !companyEvents.some(e => e.date > date));
+}

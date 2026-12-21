@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>就活ノート 画面プレビュー</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Yu Gothic",sans-serif;background:#f5f7f1;color:#263c2e}header{background:#244936;color:white;padding:20px 6%;display:flex;align-items:center;gap:14px;flex-wrap:wrap}header strong{font-size:22px}nav{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}button{font:inherit;cursor:pointer;border:0;border-radius:9px;padding:9px 14px;background:#e6ede2;color:#294532}nav button{background:transparent;color:white}nav button[aria-selected=true]{background:#456c52}main{max-width:1120px;margin:auto;padding:28px 5%}h1{font-size:28px;margin:0 0 8px}h2{font-size:19px;margin:0 0 16px}p{line-height:1.65}.banner{background:#e5efdd;border-radius:12px;padding:12px 16px;margin:18px 0;color:#39583e}.stats,.grid{display:grid;gap:14px}.stats{grid-template-columns:repeat(4,1fr);margin-bottom:18px}.grid{grid-template-columns:1fr 1fr}.card,section{background:white;border:1px solid #dce5d8;border-radius:16px;padding:19px}.card b{display:block;font-size:30px;margin-top:6px}.row{padding:12px 0;border-top:1px solid #e6ebe3;display:flex;justify-content:space-between;gap:8px;align-items:center}.row small{color:#566b58}.pill{background:#edf3e9;border-radius:20px;padding:4px 9px;font-size:12px;white-space:nowrap}input{width:100%;padding:10px;border:1px solid #cddaca;border-radius:9px;margin-bottom:12px;font:inherit}footer{padding:18px 0;color:#617265;font-size:13px}@media(max-width:650px){.stats{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}nav{margin-left:0}}
+</style>
+<header><strong>就活ノート</strong><nav aria-label="画面切り替え"><button data-page="home" aria-selected="true">ダッシュボード</button><button data-page="companies">企業一覧</button><button data-page="events">予定</button></nav></header>
+<main><h1 id="title">ダッシュボード</h1><div class="banner">画面プレビューです。表示される企業と予定はサンプルです。</div><div id="content"></div><footer>就活ノート · 表示確認用</footer></main>
+<script>
+const companies=[['株式会社アトラス','二次面接'],['ネクストデザイン株式会社','書類選考'],['株式会社リーフテック','一次面接'],['グローバルリンク株式会社','結果待ち'],['株式会社ノーススター','説明会'],['株式会社オリーブ','一次面接']];
+const events=[[0,'二次面接',1],[1,'書類提出期限',3],[2,'一次面接',5],[4,'会社説明会',7]];
+const date=n=>{const d=new Date();d.setDate(d.getDate()+n);return new Intl.DateTimeFormat('ja-JP',{month:'long',day:'numeric',weekday:'short'}).format(d)};
+const row=(a,b)=>'<div class="row"><strong>'+a+'</strong><span class="pill">'+b+'</span></div>';
+const eventRows=()=>events.map(([i,t,n])=>row(companies[i][0]+' · '+t,date(n))).join('');
+const content=document.getElementById('content');
+function show(page){
+document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.page===page)));
+document.getElementById('title').textContent={home:'ダッシュボード',companies:'企業一覧',events:'予定'}[page];
+if(page==='home'){
+const stages=[...new Set(companies.map(c=>c[1]))];
+content.innerHTML='<div class="stats">'+[['選考中の企業',6],['今後の予定',4],['結果待ち',1],['確認待ち',1]].map(([l,n])=>'<div class="card">'+l+'<b>'+n+'</b></div>').join('')+'</div><div class="grid"><section><h2>直近の予定</h2>'+events.slice(0,3).map(([i,t,n])=>row(companies[i][0]+' · '+t,date(n))).join('')+'<button id="all">予定をすべて見る</button></section><section><h2>選考段階の分布</h2>'+stages.map(s=>row(s,companies.filter(c=>c[1]===s).length+'社')).join('')+'</section></div>';
+document.getElementById('all').onclick=()=>show('events');
+}else if(page==='companies'){
+content.innerHTML='<section><h2>企業一覧</h2><input id="search" placeholder="企業名で検索" aria-label="企業名で検索"><div id="rows"></div></section>';
+const render=()=>{document.getElementById('rows').innerHTML=companies.filter(c=>c[0].includes(document.getElementById('search').value)).map(([n,s])=>row(n,s)).join('')||'該当する企業はありません。'};
+document.getElementById('search').oninput=render;render();
+}else content.innerHTML='<section><h2>今後の予定</h2>'+eventRows()+'</section>';
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.page));show('home');
+</script>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>就活ノート</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Yu Gothic",sans-serif;background:#f5f7f2;color:#263a2e}header{background:#244936;color:white;padding:16px 5%;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header strong{font-size:22px}nav,.buttons{display:flex;gap:8px;flex-wrap:wrap}nav{margin-left:auto}button,input,select,textarea{font:inherit}button{cursor:pointer;border:0;border-radius:8px;padding:9px 14px;background:#e4ecdf;color:#294532}nav button{color:white;background:transparent}nav button[aria-current=page]{background:#456c52}.primary{background:#315e42;color:white}main{max-width:1100px;margin:auto;padding:24px 5%}h1{font-size:27px;margin:0 0 16px}h2{font-size:19px;margin:0 0 12px}p{line-height:1.6}.grid,.stats{display:grid;gap:12px;margin-bottom:16px}.grid{grid-template-columns:1fr 1fr}.stats{grid-template-columns:repeat(3,1fr)}section,.card{background:white;border:1px solid #dce5d8;border-radius:13px;padding:16px;margin-bottom:12px}.card b{display:block;font-size:28px}.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid #e1e8dc}.row small{display:block;color:#536759;white-space:pre-wrap;overflow-wrap:anywhere}.pill{background:#e8f0e3;padding:4px 9px;border-radius:18px;font-size:12px}.banner{background:#e5efdd;padding:12px;border-radius:9px;margin-bottom:16px}label{display:grid;gap:5px;margin:10px 0}input,select,textarea{width:100%;min-width:0;border:1px solid #cbd8c8;border-radius:8px;padding:9px;background:white;color:#263a2e}textarea{min-height:85px}dialog{width:min(480px,94vw);border:1px solid #cbd8c8;border-radius:14px;padding:20px;color:#263a2e}dialog::backdrop{background:#182c2080}footer{font-size:12px;color:#536759;margin:20px 0}#status{white-space:pre-wrap}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #51815e;outline-offset:2px}@media(max-width:650px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}nav{margin-left:0}}
+</style>
+<header><strong>就活ノート</strong><nav aria-label="画面切り替え"><button data-page="home">ダッシュボード</button><button data-page="companies">企業</button><button data-page="events">予定・履歴</button><button data-page="notes">メモ</button><button data-page="backup">保存</button></nav></header>
+<main><h1 id="heading"></h1><div id="status" role="status"></div><div id="view"></div><footer>このファイルで使うローカル版です。保存画面からバックアップできます。</footer></main>
+<dialog id="editor"><form id="form"><h2 id="formTitle"></h2><div id="fields"></div><div class="buttons"><button class="primary" type="submit">保存</button><button type="button" id="cancel">キャンセル</button></div></form></dialog>
+<script>
+const stages=['応募前','応募済み','説明会','書類選考','一次面接','二次面接','最終面接','結果待ち','内定','不合格','辞退'];
+const types=['説明会','面接','書類提出','選考結果','その他'];
+const key='shukatsu-note-local-v1';
+const empty=()=>({companies:[],events:[],notes:[]});
+let data=empty(), page='home', storageOK=true;
+const status=document.getElementById('status'), view=document.getElementById('view'), dialog=document.getElementById('editor');
+function valid(d){
+if(!d||!['companies','events','notes'].every(k=>Array.isArray(d[k])&&d[k].every(x=>x&&typeof x.id==='string')))return false;
+const ids=new Set(d.companies.map(c=>c.id));
+return d.companies.every(c=>typeof c.name==='string'&&typeof c.stage==='string')
+&&d.events.every(e=>ids.has(e.companyId)&&typeof e.title==='string'&&typeof e.date==='string')
+&&d.notes.every(n=>ids.has(n.companyId)&&typeof n.title==='string'&&typeof n.date==='string'&&typeof n.body==='string');
+}
+try{const raw=localStorage.getItem(key);if(raw){const parsed=JSON.parse(raw);if(!valid(parsed))throw Error();data=parsed}}catch{storageOK=false;status.textContent='保存済みデータを読み込めませんでした。保存画面でバックアップを確認してください。'}
+function persist(){try{if(!storageOK)throw Error();localStorage.setItem(key,JSON.stringify(data));status.textContent='保存しました。';return true}catch{status.textContent='ブラウザに保存できません。保存画面から書き出してください。';return false}}
+function id(){return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)}
+function today(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
+function button(text,fn,cls){const n=el('button',text,cls);n.type='button';n.onclick=fn;return n}
+function section(title){const n=el('section');n.append(el('h2',title));return n}
+function company(cid){return data.companies.find(c=>c.id===cid)?.name||'企業未設定'}
+function row(title,detail,action){const n=el('div',undefined,'row'), a=el('div');a.append(el('strong',title),el('small',detail||''));n.append(a);if(action)n.append(action);return n}
+function appendRows(box,items,build,none){if(!items.length)box.append(el('p',none));else items.forEach(x=>box.append(build(x)))}
+function go(p){page=p;status.textContent='';render()}
+function eventOrder(a,b){return (a.date+(a.time||'')).localeCompare(b.date+(b.time||''))}
+function eventRow(e){return row(company(e.companyId)+' · '+e.title,[e.date,e.time,e.type,e.result,e.action&&'次の対応 '+e.action,e.memo].filter(Boolean).join(' / '),button('編集',()=>edit('events',e)))}
+function render(){
+document.getElementById('heading').textContent={home:'ダッシュボード',companies:'企業一覧',events:'予定・履歴',notes:'企業メモ',backup:'保存とバックアップ'}[page];
+document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.page===page?'page':'false'));view.replaceChildren();
+if(page==='home'){
+const active=data.companies.filter(c=>!['内定','不合格','辞退'].includes(c.stage)), future=data.events.filter(e=>e.date>=today()).sort(eventOrder);
+const stats=el('div',undefined,'stats');[['選考中',active.length+'社'],['今後の予定',future.length+'件'],['結果待ち',active.filter(c=>c.stage==='結果待ち').length+'社']].forEach(([l,v])=>{const c=el('div',undefined,'card');c.append(el('span',l),el('b',v));stats.append(c)});view.append(stats);
+const grid=el('div',undefined,'grid'), a=section('直近の予定'), b=section('選考段階');appendRows(a,future.slice(0,5),eventRow,'予定はまだありません。');a.append(button('予定を追加',()=>edit('events')));
+stages.forEach(s=>{const count=active.filter(c=>c.stage===s).length;if(count)b.append(row(s,count+'社'))});if(!active.length)b.append(el('p','企業を登録すると表示されます。'));b.append(button('企業を追加',()=>edit('companies')));grid.append(a,b);view.append(grid);
+}else if(page==='companies'){
+const box=section('企業');box.append(button('企業を追加',()=>edit('companies'),'primary'));const search=el('input');search.placeholder='企業名で検索';search.setAttribute('aria-label','企業名で検索');search.style.marginTop='12px';const list=el('div');
+const draw=()=>{list.replaceChildren();appendRows(list,data.companies.filter(c=>c.name.toLowerCase().includes(search.value.toLowerCase())),c=>{const r=row(c.name,[c.stage,c.industry,c.website,c.memo].filter(Boolean).join(' / '),button('編集',()=>edit('companies',c)));return r},'企業がありません。')};search.oninput=draw;box.append(search,list);draw();view.append(box);
+const history=section('企業別の選考履歴');data.companies.forEach(c=>{const events=data.events.filter(e=>e.companyId===c.id).sort((a,b)=>eventOrder(b,a));if(events.length){history.append(el('h3',c.name));events.forEach(e=>history.append(eventRow(e)))}});if(!data.events.length)history.append(el('p','履歴はまだありません。'));view.append(history);
+}else if(page==='events'){
+const box=section('予定・履歴');box.append(button('イベントを追加',()=>edit('events'),'primary'));appendRows(box,[...data.events].sort((a,b)=>eventOrder(b,a)),eventRow,'イベントはまだありません。');view.append(box);
+}else if(page==='notes'){
+const box=section('企業研究・面接メモ');box.append(button('メモを追加',()=>edit('notes'),'primary'));appendRows(box,[...data.notes].sort((a,b)=>b.date.localeCompare(a.date)),n=>row(n.title,[company(n.companyId),n.date,n.body].join(' / '),button('編集',()=>edit('notes',n))),'メモはまだありません。');view.append(box);
+}else{
+const box=section('バックアップ');box.append(el('p','書き出したファイルには入力した企業・予定・メモが含まれます。保管場所に注意してください。'),button('JSONを書き出す',exportData,'primary'));
+const lab=el('label','バックアップを読み込む');const input=el('input');input.type='file';input.accept='.json,application/json';input.onchange=()=>importData(input);lab.append(input);box.append(lab);view.append(box);
+}
+}
+function edit(kind,item){
+if(kind!=='companies'&&!data.companies.length){status.textContent='先に企業を登録してください。';go('companies');status.textContent='先に企業を登録してください。';return}
+const fields=document.getElementById('fields'), form=document.getElementById('form');fields.replaceChildren();
+document.getElementById('formTitle').textContent=(item?'編集':'追加')+' · '+{companies:'企業',events:'イベント',notes:'メモ'}[kind];
+const inputs={};
+function field(k,label,type,value,options,required=false){const wrap=el('label',label), n=el(type==='select'?'select':type==='textarea'?'textarea':'input');if(type!=='select'&&type!=='textarea')n.type=type;if(options)options.forEach(([v,t])=>{const o=el('option',t);o.value=v;n.append(o)});n.value=item?.[k]??value??'';n.required=required;inputs[k]=n;wrap.append(n);fields.append(wrap)}
+if(kind==='companies'){field('name','企業名','text','',null,true);field('industry','業界','text');field('stage','選考段階','select',stages[0],stages.map(s=>[s,s]));field('website','企業サイト','text');field('memo','企業情報','textarea')}
+else{
+field('companyId','企業','select',data.companies[0].id,data.companies.map(c=>[c.id,c.name]),true);
+field('title','タイトル','text','',null,true);field('date','日付','date',today(),null,true);
+if(kind==='events'){field('time','時刻','time');field('type','種類','select',types[0],types.map(t=>[t,t]));field('result','結果','text');field('action','次の対応','text');field('memo','メモ','textarea')}
+else field('body','内容','textarea','',null,true);
+}
+form.onsubmit=e=>{e.preventDefault();const values=Object.fromEntries(Object.entries(inputs).map(([k,n])=>[k,n.value.trim()]));if(Object.entries(inputs).some(([k,n])=>n.required&&!values[k]))return;
+if(item)Object.assign(item,values);else data[kind].push({id:id(),...values,...(kind==='events'?{source:'手動入力'}:{})});dialog.close();persist();render()};
+dialog.showModal();
+}
+function exportData(){const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob), a=el('a');a.href=url;a.download='就活ノート-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+async function importData(input){const file=input.files[0];if(!file)return;try{const d=JSON.parse(await file.text());if(!valid(d))throw Error();if(!confirm('現在の内容を読み込んだバックアップで置き換えますか？'))return;data=d;storageOK=true;persist();render()}catch{status.textContent='バックアップを読み込めませんでした。'}finally{input.value=''}}
+document.getElementById('cancel').onclick=()=>dialog.close();
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.page));render();
+</script>
+</html>

@@ -1,0 +1,33 @@
+import { eventTypes, stages, localDate } from './data.js';
+import { canUpdateStage, parseMailDraft, duplicateMail } from './mailDraft.js';
+
+// Evaluate a structured analysis locally. The original text is never returned.
+export function planAnalysis({ analysis, text = '', companies, events = [], reviews = [], messageId, mailUrl = '', today = localDate() }) {
+  if (!messageId) return { status: 'pending', reason: 'メール識別子がありません。' };
+  if (duplicateMail(reviews, messageId) || events.some(e => e.messageId === messageId)) return { status: 'duplicate' };
+  const a = analysis || {};
+  const company = companies.find(c => c.id === a.companyId);
+  const evidence = a.evidence || {};
+  const quoted = value => typeof value === 'string' && value.length > 0 && text.includes(value);
+  const dateEvidence = quoted(evidence.date) ? parseMailDraft({ body: evidence.date }).date : '';
+  const timeEvidence = quoted(evidence.time) ? parseMailDraft({ body: evidence.time }).time : '';
+  const typeWords = { '説明会': /説明会/, '書類提出': /書類|提出/, '面接': /面接/, '選考結果': /選考結果|合否|内定|不合格/, 'その他': /$^/ };
+  const confirmed = company && a.uncertain === false && a.needsDecision === false
+    && eventTypes.includes(a.type) && a.type !== 'その他' && typeof a.title === 'string' && a.title.trim()
+    && quoted(evidence.company) && evidence.company.includes(company.name)
+    && quoted(evidence.type) && typeWords[a.type].test(evidence.type)
+    && a.date && a.date === dateEvidence && (!a.time || a.time === timeEvidence)
+    && (!a.result || quoted(a.result)) && (!a.action || quoted(a.action));
+  const candidate = {
+    companyId: company?.id || '', type: eventTypes.includes(a.type) ? a.type : 'その他',
+    title: typeof a.title === 'string' ? a.title.trim().slice(0, 120) : '',
+    date: a.date === dateEvidence ? a.date || '' : '', time: a.time === timeEvidence ? a.time || '' : '',
+    result: quoted(a.result) ? a.result.slice(0, 200) : '',
+    action: quoted(a.action) ? a.action.slice(0, 300) : '',
+    memo: '', source: 'Gmail', messageId, mailUrl,
+  };
+  if (!confirmed) return { status: 'pending', candidate, reason: '内容の確認が必要です。' };
+  const stage = stages.includes(a.stage) && quoted(evidence.stage) && evidence.stage.includes(a.stage)
+    && canUpdateStage(candidate.date, events.filter(e => e.companyId === company.id), today) ? a.stage : '';
+  return { status: 'confirmed', candidate, stage };
+}
