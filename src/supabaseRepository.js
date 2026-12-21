@@ -14,7 +14,7 @@ function pack(value) { return prefix + JSON.stringify(value); }
 function companyToRow(company) {
   return {
     id: company.id, name: company.name, url: company.website || '', is_excluded: company.isExcluded === true,
-    info: pack({ industry: company.industry || '', memo: company.memo || '', color: company.color || '', short: company.short || '' }),
+    info: pack({ industry: company.industry || '', memo: company.memo || '', color: company.color || '', short: company.short || '', recruitingUrl: company.recruitingUrl || '' }),
     status: company.stage === '応募前' ? '未応募' : company.stage,
   };
 }
@@ -23,6 +23,7 @@ function companyFromRow(row) {
   return {
     id: row.id, name: row.name, website: row.url || '', isExcluded: row.is_excluded === true,
     industry: info.industry || '', memo: info.memo || '', color: info.color || '', short: info.short || '',
+    ...(info.recruitingUrl && { recruitingUrl: info.recruitingUrl }),
     stage: row.status === '未応募' ? '応募前' : row.status,
   };
 }
