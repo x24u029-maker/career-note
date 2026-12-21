@@ -25,3 +25,12 @@ test('keeps historical events from changing the current stage', () => {
   assert.equal(planAnalysis({ ...input, today: '2027-02-01' }).stage, '');
   assert.equal(planAnalysis({ ...input, events: [{ companyId: 'c1', date: '2027-01-06' }] }).stage, '');
 });
+
+test('requires evidence for deadlines and holds mails with other dates', () => {
+  const text = input.text + ' 提出期限 2027年1月3日';
+  const analysis = { ...input.analysis, actionDue: '2027-01-03', evidence: { ...input.analysis.evidence, actionDue: '2027年1月3日' } };
+  assert.equal(planAnalysis({ ...input, text, analysis }).candidate.actionDue, '2027-01-03');
+  assert.equal(planAnalysis({ ...input, text, analysis }).status, 'confirmed');
+  assert.equal(planAnalysis({ ...input, text }).status, 'pending');
+  assert.equal(planAnalysis({ ...input, text, analysis: { ...analysis, actionDue: '2027-01-04' } }).status, 'pending');
+});

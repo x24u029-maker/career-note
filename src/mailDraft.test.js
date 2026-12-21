@@ -37,3 +37,10 @@ test('does not update stages from old records', () => {
   assert.equal(canUpdateStage('2026-12-21', [{ date: '2026-12-22' }], '2026-12-20'), false);
   assert.equal(canUpdateStage('2026-12-21', [], '2026-12-20'), true);
 });
+
+test('extracts a deadline and explains what needs checking', () => {
+  const draft = parseMailDraft({ body: '会社説明会は2027年1月20日です。\n予約期限は2027年1月10日です。' });
+  assert.equal(draft.actionDue, '2027-01-10');
+  assert.equal(draft.date, '');
+  for (const reason of ['企業を特定できません。', '日付が複数あります。', '説明会に参加するか判断してください。']) assert.ok(draft.reasons.includes(reason));
+});

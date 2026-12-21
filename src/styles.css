@@ -213,3 +213,11 @@ footer { color: #788478; font-size: 11px; margin-top: 20px; }
   .mode-banner { align-items: flex-start; flex-direction: column; }
   .editor-modal { padding: 17px; }
 }
+
+.follow-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 18px; align-items: start; margin-bottom: 18px; }
+.follow-row { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding: 12px 0; }
+.follow-main { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.follow-main strong, .follow-main small { display: block; }
+.follow-main small { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.follow-main .due-overdue { color: #a62f22; font-weight: 700; }
+.follow-main .due-today { color: #8a5a00; font-weight: 700; }

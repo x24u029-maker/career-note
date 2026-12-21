@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, Logo, CompanyBadge, Tag, SectionTitle } from './ui.jsx';
-import { stages, eventTypes, colors, isClosed, localDate, displayDate, relativeDay, loadWorkspace, saveWorkspace, upcomingEvents } from './data.js';
+import { stages, eventTypes, colors, isClosed, localDate, displayDate, relativeDay, loadWorkspace, saveWorkspace, upcomingEvents, actionStatuses } from './data.js';
 import { MailImport, ReviewEditor } from './ReviewFlow.jsx';
 import { canUpdateStage } from './mailDraft.js';
 import { cloudConfigured, getCloudRepository, saveCloudChanges } from './cloudStore.js';
 import LoginPreview from './LoginPreview.jsx';
+import FollowUps, { dueLabel } from './FollowUps.jsx';
 
 const navigation = [
   ['dashboard', 'grid', 'ダッシュボード'], ['companies', 'building', '企業一覧'],
@@ -47,11 +48,10 @@ function EventRow({ event, company, onClick }) {
     <Icon name="chevron" size={17}/>
   </button>;
 }
-function Dashboard({ data, mode, navigate, openCompany, openEvent, switchMode }) {
+function Dashboard({ data, mode, navigate, openCompany, openEvent, switchMode, completeAction, busy }) {
   const active = data.companies.filter(c => !isClosed(c.stage));
   const upcoming = upcomingEvents(data.events).filter(e => active.some(c => c.id === e.companyId));
   const waiting = active.filter(c => c.stage === '結果待ち').length;
-  const actions = upcoming.filter(e => e.action?.trim());
   const pending = (data.reviews || []).filter(r => r.status === 'pending');
   const groups = stages.map((stage, i) => ({ stage, count: active.filter(c => c.stage === stage).length, color: palette[i % palette.length] })).filter(g => g.count);
   let cursor = 0;
@@ -74,6 +74,7 @@ function Dashboard({ data, mode, navigate, openCompany, openEvent, switchMode })
         <span className={`stat-icon ${color}`}><Icon name={icon} size={23}/></span>
         <span className="stat-label">{label}</span><span className="stat-value">{value}<small>{unit}</small></span>
       </button>)}</div>
+    <FollowUps companies={data.companies} events={data.events} busy={busy} onComplete={completeAction} onOpenEvent={openEvent} onOpenCompany={openCompany}/>
     <div className="dashboard-grid">
       <section className="panel upcoming"><SectionTitle icon="calendar" title="直近の予定" action="予定をすべて見る" onAction={() => navigate('calendar')}/>
         {upcoming.length ? <div className="event-list">{upcoming.slice(0, 3).map(e => <EventRow key={e.id} event={e} company={companyFor(e)} onClick={() => openEvent(e)}/>)}</div> : <Empty>今後の予定はありません。</Empty>}
@@ -82,10 +83,9 @@ function Dashboard({ data, mode, navigate, openCompany, openEvent, switchMode })
         {active.length ? <><div className="donut-area"><div className="donut" style={{ background: `conic-gradient(${gradient})` }}><div><strong>{active.length}</strong><small>企業</small></div></div></div>
           <div className="legend">{groups.map(g => <button key={g.stage} onClick={() => navigate('companies', g.stage)}><span className="dot" style={{ background: g.color }}/><span>{g.stage}</span><strong>{g.count} 社</strong></button>)}</div></> : <Empty>企業を登録すると内訳が表示されます。</Empty>}
       </section>
-      <section className="panel attention"><SectionTitle icon="inbox" title="対応・確認事項" action="確認待ちを見る" onAction={() => navigate('reviews')}/>
-        {actions.map(e => <button className="notice action-notice" key={e.id} onClick={() => openEvent(e)}><span className="notice-icon"><Icon name="file"/></span><span><strong>{e.action}</strong><small>{companyFor(e)?.name} · {eventLabel(e)}</small></span></button>)}
+      <section className="panel attention"><SectionTitle icon="inbox" title="メールの確認事項" action="確認待ちを見る" onAction={() => navigate('reviews')}/>
         {pending.slice(0, 3).map(r => <button className="notice action-notice" key={r.id} onClick={() => navigate('reviews')}><span className="notice-icon"><Icon name="mail"/></span><span><strong>{r.title}</strong><small>{companyFor(r)?.name || '企業未選択'} · 確認待ち</small></span><Icon name="chevron" size={17}/></button>)}
-        {!actions.length && !pending.length && <Empty>現在、対応・確認事項はありません。</Empty>}
+        {!pending.length && <Empty>確認待ちのメールはありません。</Empty>}
       </section>
     </div>
   </>;
@@ -95,10 +95,10 @@ function Editor({ editor, data, close, save, createCompany, error }) {
   const isCompany = editor.kind === 'company';
   const isNote = editor.kind === 'note';
   const original = editor.item;
-  const [form, setForm] = useState(() => original ? { ...original } : isCompany
+  const [form, setForm] = useState(() => original ? (editor.kind === 'event' ? { actionDue: '', actionStatus: '未対応', ...original } : { ...original }) : isCompany
     ? { name: '', industry: '', stage: '応募前', website: '', memo: '' }
     : isNote ? { companyId: editor.companyId, title: '', date: localDate(), body: '' }
-    : { companyId: editor.companyId || data.companies[0]?.id || '', type: '面接', title: '', date: localDate(), time: '', result: '', action: '', memo: '', source: '手動入力' });
+    : { companyId: editor.companyId || data.companies[0]?.id || '', type: '面接', title: '', date: localDate(), time: '', result: '', action: '', actionDue: '', actionStatus: '未対応', memo: '', source: '手動入力' });
   const change = (key, value) => setForm(prev => ({ ...prev, [key]: value }));
   useEffect(() => {
     const handle = (e) => { if (e.key === 'Escape') close(); };
@@ -141,6 +141,7 @@ function Editor({ editor, data, close, save, createCompany, error }) {
           <div className="form-columns">{field('日付', 'date', { type: 'date', required: true })}{field('時刻', 'time', { type: 'time' })}</div>
           {field('結果', 'result', { placeholder: '例：通過、結果待ち' })}
           {field('次の対応', 'action', { placeholder: '例：提出書類を準備する' })}
+          <div className="form-columns">{field('対応期限', 'actionDue', { type: 'date' })}{select('対応状況', 'actionStatus', actionStatuses.map(s => [s,s]))}</div>
           {field('メモ', 'memo', { multiline: true })}
         </>}
         <div className="form-actions"><button type="button" className="secondary-button" onClick={close}>キャンセル</button><Primary type="submit">保存する</Primary></div>
@@ -241,7 +242,7 @@ export default function Workspace() {
     if (!company || !record.date || !record.title || !pendingReviews.some(r => r.id === record.id)) return;
     const allowed = canUpdateStage(record.date, data.events.filter(e => e.companyId === company.id));
     const event = { id: id(), companyId: company.id, type: record.type, title: record.title, date: record.date,
-      time: record.time || '', result: record.result || '', action: record.action || '', memo: record.memo || '',
+      time: record.time || '', result: record.result || '', action: record.action || '', actionDue: record.actionDue || '', actionStatus: '未対応', memo: record.memo || '',
       source: 'メール手動取り込み', mailUrl: record.mailUrl || '', messageId: record.messageId || '' };
     const next = { ...data,
       companies: stage && allowed ? data.companies.map(c => c.id === company.id ? { ...c, stage } : c) : data.companies,
@@ -253,6 +254,10 @@ export default function Workspace() {
   const dismissReview = reviewId => {
     const review = reviews.find(r => r.id === reviewId);
     if (review) updateReview(review, 'dismissed');
+  };
+  const completeAction = (event) => {
+    const events = data.events.map(e => e.id === event.id ? { ...e, actionStatus: '完了' } : e);
+    commit({ ...data, events }, '対応を完了にしました。戻すときはイベントの対応状況を変更してください。');
   };
   const save = (form) => {
     if (loadError) { setMessage(loadError); return; }
@@ -292,8 +297,8 @@ export default function Workspace() {
         <div className="subsection-heading"><h3>記録メモ</h3><button className="secondary-button" onClick={() => setEditor({ kind: 'note', companyId: selected.id })}><Icon name="plus" size={15}/>メモを追加</button></div>
         {companyNotes.length ? companyNotes.map(n => <button className="history-row" key={n.id} onClick={() => setEditor({ kind: 'note', item: n, companyId: selected.id })}><span><strong>{n.title}</strong><small>{displayDate(n.date, { year: 'numeric' })}</small><small className="preserve-lines">{n.body}</small></span><Icon name="chevron" size={17}/></button>) : <Empty>面接の内容や企業研究の記録を追加できます。</Empty>}
         <h3>選考履歴・予定</h3>
-        {companyEvents.length ? companyEvents.map(e => <React.Fragment key={e.id}><button className="history-row" onClick={() => openEvent(e)}><span><strong>{e.title}</strong><small>{eventLabel(e)} · {e.type} · {e.source}</small>{e.result && <small>結果 · {e.result}</small>}{e.action && <small>次の対応 · {e.action}</small>}{e.memo && <small className="preserve-lines">メモ · {e.memo}</small>}</span><Icon name="chevron" size={17}/></button>{e.mailUrl && <a className="mail-link" href={e.mailUrl} target="_blank" rel="noreferrer">元メールを開く</a>}</React.Fragment>) : <Empty>イベントはまだありません。</Empty>}
-      </section> : page === 'dashboard' ? <Dashboard data={data} mode={mode} navigate={navigate} openCompany={openCompany} openEvent={openEvent} switchMode={switchMode}/>
+        {companyEvents.length ? companyEvents.map(e => <React.Fragment key={e.id}><button className="history-row" onClick={() => openEvent(e)}><span><strong>{e.title}</strong><small>{eventLabel(e)} · {e.type} · {e.source}</small>{e.result && <small>結果 · {e.result}</small>}{(e.action || e.actionDue) && <small>次の対応 · {e.action || '未入力'}（{e.actionStatus === '完了' ? '完了' : dueLabel(e.actionDue)}）</small>}{e.memo && <small className="preserve-lines">メモ · {e.memo}</small>}</span><Icon name="chevron" size={17}/></button>{e.mailUrl && <a className="mail-link" href={e.mailUrl} target="_blank" rel="noreferrer">元メールを開く</a>}</React.Fragment>) : <Empty>イベントはまだありません。</Empty>}
+      </section> : page === 'dashboard' ? <Dashboard data={data} mode={mode} navigate={navigate} openCompany={openCompany} openEvent={openEvent} switchMode={switchMode} completeAction={completeAction} busy={busy}/>
       : page === 'companies' ? <section className="panel list-panel"><div className="list-filters"><div className="search-box"><Icon name="search" size={18}/><input placeholder="企業名で検索" value={query} onChange={e => setQuery(e.target.value)}/></div>
         <select aria-label="選考段階で絞り込み" value={stageFilter} onChange={e => setStageFilter(e.target.value)}><option value="">すべての段階</option>{stages.map(s => <option key={s}>{s}</option>)}</select></div>
         {visibleCompanies.map((c,i) => <button className="company-row" key={c.id} onClick={() => openCompany(c)}><CompanyBadge company={badgeInfo(c,i)}/><span><strong>{c.name}</strong><small>{c.industry || '業界未入力'}</small></span><Tag>{c.stage}</Tag><Icon name="chevron" size={17}/></button>)}

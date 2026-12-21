@@ -56,6 +56,7 @@ export function ReviewEditor({ review, data, close, save, approve, dismiss, erro
     approve({ ...form, title: form.title.trim() }, allowed ? stage : '');
   };
   return <Dialog title="メール候補を確認" close={close} error={error}>
+    {review.reasons?.length > 0 && <ul className="form-help" aria-label="確認が必要な点">{review.reasons.map(r => <li key={r}>{r}</li>)}</ul>}
     <form onSubmit={submit}>
       <label className="form-field"><span>企業</span><select required value={form.companyId || ''} onChange={e => change('companyId')(e.target.value)}>
         <option value="">企業を選択</option>{data.companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -66,6 +67,7 @@ export function ReviewEditor({ review, data, close, save, approve, dismiss, erro
       <div className="form-columns"><TextField label="日付" type="date" value={form.date || ''} change={change('date')} required/><TextField label="時刻" type="time" value={form.time || ''} change={change('time')}/></div>
       <TextField label="結果" value={form.result || ''} change={change('result')}/>
       <TextField label="次の対応" value={form.action || ''} change={change('action')}/>
+      <TextField label="対応期限" type="date" value={form.actionDue || ''} change={change('actionDue')}/>
       <label className="form-field"><span>現在の選考段階を更新する場合</span><select value={allowed ? stage : ''} disabled={!allowed} onChange={e => setStage(e.target.value)}>
         <option value="">更新しない</option>{stages.map(s => <option key={s}>{s}</option>)}
       </select></label>

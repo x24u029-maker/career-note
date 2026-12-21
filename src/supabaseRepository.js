@@ -33,7 +33,7 @@ function eventToRow(event) {
   return {
     id: event.id, company_id: event.companyId, event_type: event.type, title: event.title,
     starts_at: starts ? starts.toISOString() : null,
-    content: pack({ memo: event.memo || '', hasTime: Boolean(event.time) }),
+    content: pack({ memo: event.memo || '', hasTime: Boolean(event.time), actionDue: event.actionDue || '', actionStatus: event.actionStatus || '未対応' }),
     result: event.result || '', next_action: event.action || '', source: sources[event.source] || 'manual',
     mail_url: event.mailUrl || '', gmail_message_id: event.messageId || '',
   };
@@ -49,6 +49,7 @@ function eventFromRow(row) {
     date: valid ? [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join('-') : '',
     time: valid && content.hasTime ? pad(date.getHours()) + ':' + pad(date.getMinutes()) : '',
     memo: content.memo || '', result: row.result || '', action: row.next_action || '',
+    actionDue: content.actionDue || '', actionStatus: content.actionStatus || '未対応',
     source: sources[row.source] || row.source, mailUrl: row.mail_url || '', messageId: row.gmail_message_id || '',
   };
 }

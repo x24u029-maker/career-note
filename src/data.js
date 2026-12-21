@@ -65,3 +65,17 @@ export function saveWorkspace(storage, mode, data) {
 export function upcomingEvents(events, today = localDate()) {
   return events.filter(e => e.date >= today).sort((a,b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
 }
+
+export const actionStatuses = ['未対応', '完了'];
+// Events saved before this field existed count as not done.
+export function pendingActions(events) {
+  return events.filter(e => (e.action?.trim() || e.actionDue) && e.actionStatus !== '完了')
+    .sort((a, b) => (a.actionDue || '9999').localeCompare(b.actionDue || '9999'));
+}
+export function dueState(due, today = localDate()) {
+  if (!due) return 'none';
+  return due < today ? 'overdue' : due === today ? 'today' : 'upcoming';
+}
+export function waitingCompanies(companies) {
+  return companies.filter(c => c.stage === '結果待ち');
+}

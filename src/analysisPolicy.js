@@ -1,5 +1,5 @@
 import { eventTypes, stages, localDate } from './data.js';
-import { canUpdateStage, parseMailDraft, duplicateMail } from './mailDraft.js';
+import { canUpdateStage, parseMailDraft, duplicateMail, findDates } from './mailDraft.js';
 
 // Evaluate a structured analysis locally. The original text is never returned.
 export function planAnalysis({ analysis, text = '', companies, events = [], reviews = [], messageId, mailUrl = '', today = localDate() }) {
@@ -11,12 +11,17 @@ export function planAnalysis({ analysis, text = '', companies, events = [], revi
   const quoted = value => typeof value === 'string' && value.length > 0 && text.includes(value);
   const dateEvidence = quoted(evidence.date) ? parseMailDraft({ body: evidence.date }).date : '';
   const timeEvidence = quoted(evidence.time) ? parseMailDraft({ body: evidence.time }).time : '';
+  const dueEvidence = quoted(evidence.actionDue) ? parseMailDraft({ body: evidence.actionDue }).date : '';
+  const actionDue = a.actionDue && a.actionDue === dueEvidence ? a.actionDue : '';
+  // Any other date in the mail means a person has to choose.
+  const otherDates = findDates(text).filter(d => d !== a.date && d !== actionDue);
   const typeWords = { '説明会': /説明会/, '書類提出': /書類|提出/, '面接': /面接/, '選考結果': /選考結果|合否|内定|不合格/, 'その他': /$^/ };
   const confirmed = company && a.uncertain === false && a.needsDecision === false
     && eventTypes.includes(a.type) && a.type !== 'その他' && typeof a.title === 'string' && a.title.trim()
     && quoted(evidence.company) && evidence.company.includes(company.name)
     && quoted(evidence.type) && typeWords[a.type].test(evidence.type)
     && a.date && a.date === dateEvidence && (!a.time || a.time === timeEvidence)
+    && (!a.actionDue || actionDue) && !otherDates.length
     && (!a.result || quoted(a.result)) && (!a.action || quoted(a.action));
   const candidate = {
     companyId: company?.id || '', type: eventTypes.includes(a.type) ? a.type : 'その他',
@@ -24,7 +29,7 @@ export function planAnalysis({ analysis, text = '', companies, events = [], revi
     date: a.date === dateEvidence ? a.date || '' : '', time: a.time === timeEvidence ? a.time || '' : '',
     result: quoted(a.result) ? a.result.slice(0, 200) : '',
     action: quoted(a.action) ? a.action.slice(0, 300) : '',
-    memo: '', source: 'Gmail', messageId, mailUrl,
+    actionDue, memo: '', source: 'Gmail', messageId, mailUrl,
   };
   if (!confirmed) return { status: 'pending', candidate, reason: '内容の確認が必要です。' };
   const stage = stages.includes(a.stage) && quoted(evidence.stage) && evidence.stage.includes(a.stage)
