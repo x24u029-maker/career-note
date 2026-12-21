@@ -34,3 +34,23 @@ test('requires evidence for deadlines and holds mails with other dates', () => {
   assert.equal(planAnalysis({ ...input, text }).status, 'pending');
   assert.equal(planAnalysis({ ...input, text, analysis: { ...analysis, actionDue: '2027-01-04' } }).status, 'pending');
 });
+
+test('registers a deadline-only submission on its deadline day', () => {
+  const text = '株式会社A エントリーシートの提出期限は2027年1月20日です。';
+  const analysis = { companyId: 'c1', type: '書類提出', title: 'エントリーシート提出', date: '', time: '',
+    actionDue: '2027-01-20', uncertain: false, needsDecision: false,
+    evidence: { company: '株式会社A', type: 'エントリーシートの提出', actionDue: '2027年1月20日' } };
+  const result = planAnalysis({ ...input, text, analysis });
+  assert.equal(result.status, 'confirmed');
+  assert.equal(result.candidate.date, '2027-01-20');
+  assert.equal(planAnalysis({ ...input, text, analysis: { ...analysis, actionDue: '' } }).status, 'pending');
+});
+test('holds a hedged selection result even when it has a date', () => {
+  const analysis = { companyId: 'c1', type: '選考結果', title: '選考結果', date: '2027-01-05', time: '',
+    result: '追ってご連絡する場合があります', uncertain: false, needsDecision: false,
+    evidence: { company: '株式会社A', type: '選考結果', date: '2027年1月5日' } };
+  const text = '株式会社A 2027年1月5日の選考結果は追ってご連絡する場合があります';
+  assert.equal(planAnalysis({ ...input, text, analysis }).status, 'pending');
+  const clear = text + ' 合格です';
+  assert.equal(planAnalysis({ ...input, text: clear, analysis: { ...analysis, result: '合格です' } }).status, 'confirmed');
+});

@@ -16,17 +16,22 @@ export function planAnalysis({ analysis, text = '', companies, events = [], revi
   // Any other date in the mail means a person has to choose.
   const otherDates = findDates(text).filter(d => d !== a.date && d !== actionDue);
   const typeWords = { '説明会': /説明会/, '書類提出': /書類|提出/, '面接': /面接/, '選考結果': /選考結果|合否|内定|不合格/, 'その他': /$^/ };
-  const confirmed = company && a.uncertain === false && a.needsDecision === false
+  // A submission mail with only a deadline is registered on the deadline day.
+  const deadlineOnly = a.type === '書類提出' && !a.date && !a.time && Boolean(actionDue);
+  // Hedged or unclear results must be checked by a person.
+  const clearResult = a.type !== '選考結果'
+    || (quoted(a.result) && /合格|内定|通過|見送/.test(a.result) && !/場合|可能性|予定|追って|次第/.test(a.result));
+  const confirmed = company && clearResult && a.uncertain === false && a.needsDecision === false
     && eventTypes.includes(a.type) && a.type !== 'その他' && typeof a.title === 'string' && a.title.trim()
     && quoted(evidence.company) && evidence.company.includes(company.name)
     && quoted(evidence.type) && typeWords[a.type].test(evidence.type)
-    && a.date && a.date === dateEvidence && (!a.time || a.time === timeEvidence)
+    && (deadlineOnly || (a.date && a.date === dateEvidence)) && (!a.time || a.time === timeEvidence)
     && (!a.actionDue || actionDue) && !otherDates.length
     && (!a.result || quoted(a.result)) && (!a.action || quoted(a.action));
   const candidate = {
     companyId: company?.id || '', type: eventTypes.includes(a.type) ? a.type : 'その他',
     title: typeof a.title === 'string' ? a.title.trim().slice(0, 120) : '',
-    date: a.date === dateEvidence ? a.date || '' : '', time: a.time === timeEvidence ? a.time || '' : '',
+    date: deadlineOnly ? actionDue : a.date === dateEvidence ? a.date || '' : '', time: a.time === timeEvidence ? a.time || '' : '',
     result: quoted(a.result) ? a.result.slice(0, 200) : '',
     action: quoted(a.action) ? a.action.slice(0, 300) : '',
     actionDue, memo: '', source: 'Gmail', messageId, mailUrl,
