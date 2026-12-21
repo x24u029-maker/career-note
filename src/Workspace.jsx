@@ -131,7 +131,8 @@ function Editor({ editor, data, close, save, createCompany, error }) {
           {field('企業名', 'name', { required: true, focus: true, placeholder: '例：株式会社アトラス' })}
           {field('業界・事業', 'industry', { placeholder: '例：IT・ソフトウェア' })}
           {select('現在の選考段階', 'stage', stages.map(s => [s,s]))}
-          {field('Webサイト', 'website', { placeholder: 'https://example.com' })}
+          {field('Webサイト', 'website', { type: 'url', placeholder: 'https://example.com' })}
+          {field('採用サイト・マイページのURL', 'recruitingUrl', { type: 'url', placeholder: 'https://example.com/recruit' })}
           {field('企業研究メモ', 'memo', { multiline: true })}
         </> : isNote ? <>
           {field('メモのタイトル', 'title', { required: true, focus: true, placeholder: '例：面接で聞いたこと' })}
@@ -335,6 +336,7 @@ export default function Workspace() {
         <div className="button-group"><button className="secondary-button" disabled={busy} onClick={() => void commit({ ...data, companies: data.companies.map(c => c.id === selected.id ? { ...c, isExcluded: !isExcluded(c) } : c) }, isExcluded(selected) ? '選考外を解除しました。' : '選考外にしました。履歴は保持されます。')}>{isExcluded(selected) ? '選考外を解除' : '選考外にする'}</button><button className="secondary-button" onClick={() => setEditor({ kind: 'company', item: selected })}>企業情報を編集</button><Primary onClick={() => newEvent(selected.id)}><Icon name="plus" size={16}/>イベントを登録</Primary></div>
         <h3>企業研究メモ</h3><p className="preserve-lines">{selected.memo || 'メモはありません。'}</p>
         {selected.website && <><h3>Webサイト</h3><p>{selected.website}</p></>}
+        {selected.recruitingUrl && <><h3>採用サイト・マイページ</h3><p><a className="mail-link" href={selected.recruitingUrl} target="_blank" rel="noreferrer">採用サイトを開く ↗</a></p></>}
         <div className="subsection-heading"><h3>記録メモ</h3><button className="secondary-button" onClick={() => setEditor({ kind: 'note', companyId: selected.id })}><Icon name="plus" size={15}/>メモを追加</button></div>
         {companyNotes.length ? companyNotes.map(n => <button className="history-row" key={n.id} onClick={() => setEditor({ kind: 'note', item: n, companyId: selected.id })}><span><strong>{n.title}</strong><small>{displayDate(n.date, { year: 'numeric' })}</small><small className="preserve-lines">{n.body}</small></span><Icon name="chevron" size={17}/></button>) : <Empty>面接の内容や企業研究の記録を追加できます。</Empty>}
         <h3>選考履歴・予定</h3>
