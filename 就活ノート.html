@@ -35,7 +35,9 @@ function row(title,detail,action){const n=el('div',undefined,'row'), a=el('div')
 function appendRows(box,items,build,none){if(!items.length)box.append(el('p',none));else items.forEach(x=>box.append(build(x)))}
 function go(p){page=p;status.textContent='';render()}
 function eventOrder(a,b){return (a.date+(a.time||'')).localeCompare(b.date+(b.time||''))}
-function eventRow(e){return row(company(e.companyId)+' · '+e.title,[e.date,e.time,e.type,e.result,e.action&&'次の対応 '+e.action,e.memo].filter(Boolean).join(' / '),button('編集',()=>edit('events',e)))}
+function eventRow(e){return row(company(e.companyId)+' · '+e.title,[e.date,e.time,e.type,e.result,e.action&&'次の対応 '+e.action,e.actionDue&&'対応期限 '+e.actionDue,e.actionStatus==='完了'&&'対応完了',e.memo].filter(Boolean).join(' / '),button('編集',()=>edit('events',e)))}
+function pendingActions(){return data.events.filter(e=>e.action?.trim()&&e.actionStatus!=='完了').sort((a,b)=>(a.actionDue||'9999').localeCompare(b.actionDue||'9999'))}
+function dueLabel(due){return !due?'期限未設定':due<today()?'期限超過 · '+due:due===today()?'今日が期限':'期限 '+due}
 function render(){
 document.getElementById('heading').textContent={home:'ダッシュボード',companies:'企業一覧',events:'予定・履歴',notes:'企業メモ',backup:'保存とバックアップ'}[page];
 document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.page===page?'page':'false'));view.replaceChildren();
@@ -44,6 +46,10 @@ const active=data.companies.filter(c=>!['内定','不合格','辞退'].includes(
 const stats=el('div',undefined,'stats');[['選考中',active.length+'社'],['今後の予定',future.length+'件'],['結果待ち',active.filter(c=>c.stage==='結果待ち').length+'社']].forEach(([l,v])=>{const c=el('div',undefined,'card');c.append(el('span',l),el('b',v));stats.append(c)});view.append(stats);
 const grid=el('div',undefined,'grid'), a=section('直近の予定'), b=section('選考段階');appendRows(a,future.slice(0,5),eventRow,'予定はまだありません。');a.append(button('予定を追加',()=>edit('events')));
 stages.forEach(s=>{const count=active.filter(c=>c.stage===s).length;if(count)b.append(row(s,count+'社'))});if(!active.length)b.append(el('p','企業を登録すると表示されます。'));b.append(button('企業を追加',()=>edit('companies')));grid.append(a,b);view.append(grid);
+const follow=el('div',undefined,'grid'), actions=section('対応が必要な項目'), waiting=section('結果待ちの企業');
+appendRows(actions,pendingActions(),e=>row(company(e.companyId)+' · '+e.action,dueLabel(e.actionDue),button('完了',()=>{e.actionStatus='完了';persist();render()})),'対応待ちはありません。');
+appendRows(waiting,active.filter(c=>c.stage==='結果待ち'),c=>row(c.name,c.stage,button('編集',()=>edit('companies',c))),'結果待ちはありません。');
+follow.append(actions,waiting);view.append(follow);
 }else if(page==='companies'){
 const box=section('企業');box.append(button('企業を追加',()=>edit('companies'),'primary'));const search=el('input');search.placeholder='企業名で検索';search.setAttribute('aria-label','企業名で検索');search.style.marginTop='12px';const list=el('div');
 const draw=()=>{list.replaceChildren();appendRows(list,data.companies.filter(c=>c.name.toLowerCase().includes(search.value.toLowerCase())),c=>{const r=row(c.name,[c.stage,c.industry,c.website,c.memo].filter(Boolean).join(' / '),button('編集',()=>edit('companies',c)));return r},'企業がありません。')};search.oninput=draw;box.append(search,list);draw();view.append(box);
@@ -67,7 +73,7 @@ if(kind==='companies'){field('name','企業名','text','',null,true);field('indu
 else{
 field('companyId','企業','select',data.companies[0].id,data.companies.map(c=>[c.id,c.name]),true);
 field('title','タイトル','text','',null,true);field('date','日付','date',today(),null,true);
-if(kind==='events'){field('time','時刻','time');field('type','種類','select',types[0],types.map(t=>[t,t]));field('result','結果','text');field('action','次の対応','text');field('memo','メモ','textarea')}
+if(kind==='events'){field('time','時刻','time');field('type','種類','select',types[0],types.map(t=>[t,t]));field('result','結果','text');field('action','次の対応','text');field('actionDue','対応期限','date');field('actionStatus','対応状況','select','未対応',[['未対応','未対応'],['完了','完了']]);field('memo','メモ','textarea')}
 else field('body','内容','textarea','',null,true);
 }
 form.onsubmit=e=>{e.preventDefault();const values=Object.fromEntries(Object.entries(inputs).map(([k,n])=>[k,n.value.trim()]));if(Object.entries(inputs).some(([k,n])=>n.required&&!values[k]))return;
