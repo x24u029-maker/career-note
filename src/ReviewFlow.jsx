@@ -23,10 +23,19 @@ function TextField({ label, value, change, type = 'text', required = false, mult
       : <input required={required} type={type} value={value} onChange={e => change(e.target.value)} placeholder={placeholder}/>}
   </label>;
 }
-export function MailImport({ close, create, reviews, events = [], error }) {
+export function MailImport({ close, create, reviews, events = [], error, analyze }) {
   const [form, setForm] = useState({ subject: '', body: '', url: '' });
   const [problem, setProblem] = useState('');
   const change = key => value => setForm(f => ({ ...f, [key]: value }));
+  const [running, setRunning] = useState(false);
+  const runAnalysis = async () => {
+    if (!form.subject.trim() || !form.body.trim()) { setProblem('件名と本文を入力してください。'); return; }
+    if (!window.confirm('件名と本文を Gemini（Supabase経由）に送信して解析します。本文は保存されません。実行しますか？')) return;
+    setRunning(true); setProblem('');
+    try { const failure = await analyze(form); if (failure) setProblem(failure); }
+    catch (err) { setProblem(err.message); }
+    finally { setRunning(false); }
+  };
   const submit = e => {
     e.preventDefault();
     try {
@@ -41,7 +50,7 @@ export function MailImport({ close, create, reviews, events = [], error }) {
       <TextField label="件名" value={form.subject} change={change('subject')} required/>
       <TextField label="本文" value={form.body} change={change('body')} multiline required/>
       <TextField label="Gmailの元メールリンク（任意）" value={form.url} change={change('url')} placeholder="https://mail.google.com/mail/..."/>
-      <div className="form-actions"><button type="button" className="secondary-button" onClick={close}>キャンセル</button><button className="primary-button">候補を作成</button></div>
+      <div className="form-actions"><button type="button" className="secondary-button" onClick={close}>キャンセル</button>{analyze && <button type="button" className="secondary-button" disabled={running} onClick={runAnalysis}>{running ? '解析中…' : 'AIで解析して登録'}</button>}<button className="primary-button" disabled={running}>候補を作成</button></div>
     </form>
   </Dialog>;
 }

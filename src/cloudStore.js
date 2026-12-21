@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { createSupabaseRepository } from './supabaseRepository.js';
+import { createEdgeFunctionGenerator } from './edgeGenerator.js';
 export { saveCloudChanges } from './cloudChanges.js';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
@@ -29,4 +30,9 @@ export async function signIn(email, password) {
 export async function signOut() {
   const { error } = await getClient().auth.signOut({ scope: 'local' });
   if (error) throw error;
+}
+// Gemini is reached only through the Supabase Edge Function; no API key is in the browser.
+export function getMailGenerator() {
+  const c = getClient();
+  return createEdgeFunctionGenerator((name, options) => c.functions.invoke(name, options));
 }
