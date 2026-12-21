@@ -62,3 +62,8 @@ export function duplicateMail(reviews, messageId) {
 export function canUpdateStage(date, companyEvents, today = localDate()) {
   return Boolean(date && date >= today && !companyEvents.some(e => e.date > date));
 }
+
+// A message may already be recorded as either a review or an event.
+export function hasProcessedMail(reviews, events, messageId) {
+  return Boolean(messageId && (duplicateMail(reviews, messageId) || events.some(e => e.messageId === messageId)));
+}
