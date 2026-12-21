@@ -221,3 +221,4 @@ footer { color: #788478; font-size: 11px; margin-top: 20px; }
 .follow-main small { color: var(--muted); font-size: 12px; margin-top: 4px; }
 .follow-main .due-overdue { color: #a62f22; font-weight: 700; }
 .follow-main .due-today { color: #8a5a00; font-weight: 700; }
+.login-form { max-width: 360px; margin: 4px 0 18px; }

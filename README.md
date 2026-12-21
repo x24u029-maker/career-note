@@ -66,3 +66,8 @@ npm.cmd run build
 ```
 
 主なファイルは `src/Workspace.jsx`、`src/data.js`、`src/styles.css` です。
+
+## ログインの設定
+
+Supabase の SQL Editor で `supabase/auth-setup.sql` を実行し、Authentication でユーザーを追加して新規登録を無効にします。
+アプリの「設定」からログインします。

@@ -3,8 +3,8 @@ import { Icon, Logo, CompanyBadge, Tag, SectionTitle } from './ui.jsx';
 import { stages, eventTypes, colors, isClosed, localDate, displayDate, relativeDay, loadWorkspace, saveWorkspace, upcomingEvents, actionStatuses } from './data.js';
 import { MailImport, ReviewEditor } from './ReviewFlow.jsx';
 import { canUpdateStage } from './mailDraft.js';
-import { cloudConfigured, getCloudRepository, saveCloudChanges } from './cloudStore.js';
-import LoginPreview from './LoginPreview.jsx';
+import { cloudConfigured, getCloudRepository, saveCloudChanges, getUserEmail, signIn, signOut } from './cloudStore.js';
+import LoginForm from './LoginForm.jsx';
 import FollowUps, { dueLabel } from './FollowUps.jsx';
 
 const navigation = [
@@ -163,6 +163,7 @@ export default function Workspace() {
   const [menu, setMenu] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [userEmail, setUserEmail] = useState('');
   const operation = useRef(false);
   const initialMode = useRef(mode);
   const selected = data.companies.find(c => c.id === selectedId);
@@ -175,10 +176,35 @@ export default function Workspace() {
     try { localStorage.setItem('career-note-mode', next); } catch { setMessage('保存領域を利用できません。'); return; }
     setMode(next); setData(result.data); setLoadError(result.error); setEditor(null); navigate('dashboard');
   };
+  const switchToLocal = () => {
+    const result = readData('personal');
+    try { localStorage.setItem('career-note-mode', 'personal'); } catch { /* 表示の切り替えは続ける */ }
+    setMode('personal'); setData(result.data); setLoadError(result.error); setEditor(null); setSelectedId(null);
+  };
+  const login = async (email, password) => {
+    if (operation.current) return;
+    setBusy(true); setMessage('');
+    try { await signIn(email, password); }
+    catch { setMessage('ログインできませんでした。メールアドレスとパスワードを確認してください。'); setBusy(false); return; }
+    setBusy(false);
+    await switchCloud();
+  };
+  const logout = async () => {
+    if (operation.current) return;
+    try { await signOut(); } catch { setMessage('ログアウトできませんでした。'); return; }
+    setUserEmail(''); switchToLocal(); setMessage('ログアウトしました。');
+  };
   const switchCloud = async () => {
     if (operation.current) return;
     operation.current = true; setBusy(true); setMessage('');
     try {
+      const email = await getUserEmail();
+      setUserEmail(email);
+      if (!email) {
+        if (mode === 'cloud') { setLoadError(''); switchToLocal(); }
+        setPage('settings'); setMessage('クラウドを使うにはログインしてください。');
+        return;
+      }
       const extra = readData('cloud');
       if (extra.error) throw new Error(extra.error);
       const remote = await getCloudRepository().load();
@@ -196,6 +222,7 @@ export default function Workspace() {
   };
   useEffect(() => {
     if (initialMode.current === 'cloud') void switchCloud();
+    else if (cloudConfigured) getUserEmail().then(setUserEmail).catch(() => {});
   }, []);
   const openCompany = (c) => { setSelectedId(c.id); setMessage(''); window.scrollTo(0,0); };
   const openEvent = (item) => setEditor({ kind: 'event', item });
@@ -321,15 +348,15 @@ export default function Workspace() {
           <button className="secondary-button" disabled={busy || !cloudConfigured} onClick={() => void switchCloud()}>{mode === 'cloud' ? '再読み込み' : 'Supabaseから読み込む'}</button></div>
         {mode === 'cloud' && <div className="setting-row"><Icon name="file"/><span><strong>個人データのコピー</strong><small>企業・イベントのみ。メモと確認待ちはこのブラウザーに保存します。</small></span>
           <button className="secondary-button" disabled={busy} onClick={() => void copyPersonalToCloud()}>コピーする</button></div>}
-        <div className="setting-row"><Icon name="brief"/><span><strong>ログイン画面</strong><small>見た目のプレビューです。実際のログインは未実装です。</small></span>
-          <button className="secondary-button" onClick={() => setEditor({ kind: 'login-preview' })}>プレビュー</button></div>
+        {cloudConfigured && <div className="setting-row"><Icon name="brief"/><span><strong>アカウント</strong><small>{userEmail ? `${userEmail} でログイン中` : 'クラウド保存にはログインが必要です。'}</small></span>
+          {userEmail && <button className="secondary-button" disabled={busy} onClick={() => void logout()}>ログアウト</button>}</div>}
+        {cloudConfigured && !userEmail && <LoginForm busy={busy} onLogin={login}/>}
         {[['Gmail','第4段階で連携予定'],['AI解析','第5段階で導入予定']].map(([name, desc]) => <div className="setting-row" key={name}><Icon name={name === 'Gmail' ? 'mail' : 'spark'}/><span><strong>{name}</strong><small>{desc}</small></span><Tag>未連携</Tag></div>)}
       </section>}
       <footer>{mode === 'demo' ? 'サンプルデータは個人データと分けて保存されます。' : mode === 'cloud' ? '企業・イベントはSupabaseに保存します。記録メモと確認待ちはこのブラウザーに保存します。' : 'データはこのブラウザーに保存されます。別の端末とは同期されません。'}</footer>
       </div>
     </main>
-    {editor?.kind === 'login-preview' ? <LoginPreview close={close}/>
-      : editor?.kind === 'import' ? <MailImport close={close} create={{ companies: data.companies, save: addReview }} reviews={reviews} error={loadError || (message.startsWith('保存できません') ? message : '')}/>
+    {editor?.kind === 'import' ? <MailImport close={close} create={{ companies: data.companies, save: addReview }} reviews={reviews} error={loadError || (message.startsWith('保存できません') ? message : '')}/>
       : editor?.kind === 'review' ? <ReviewEditor key={editor.item.id} review={editor.item} data={data} close={close} save={updateReview} approve={approveReview} dismiss={dismissReview} error={loadError || (message.startsWith('保存できません') ? message : '')}/>
       : editor && <Editor key={editor.kind + (editor.item?.id || 'new')} editor={editor} data={data} close={close} save={save} createCompany={newCompany} error={loadError || (message.startsWith('保存できません') ? message : '')}/>}
   </div>;
