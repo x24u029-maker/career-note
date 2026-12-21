@@ -9,7 +9,7 @@ test('round trips app records through the project table format', async () => {
     upsert: async row => { rows[table].push(row); return { error: null }; },
   }) };
   const repository = createSupabaseRepository(client);
-  const company = { id: 'c1', name: '企業', website: 'https://example.com', stage: '応募前', isExcluded: true, industry: 'IT', memo: '研究', color: 'mint', short: '企' };
+  const company = { id: 'c1', name: '企業', website: 'https://example.com', stage: '応募前', isExcluded: true, recruitingUrl: 'https://example.com/recruit', industry: 'IT', memo: '研究', color: 'mint', short: '企' };
   const event = { id: 'e1', companyId: 'c1', type: '面接', title: '一次面接', date: '2026-12-21', time: '09:30', memo: 'メモ', result: '', action: '準備', actionDue: '2026-12-25', actionStatus: '完了', source: '手動入力', mailUrl: '', messageId: '' };
   await repository.saveCompany(company);
   await repository.saveEvent(event);
