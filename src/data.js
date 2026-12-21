@@ -79,3 +79,9 @@ export function dueState(due, today = localDate()) {
 export function waitingCompanies(companies) {
   return companies.filter(c => c.stage === '結果待ち');
 }
+
+// Exclusion keeps the company and its history available for later review.
+export const isExcluded = company => company?.isExcluded === true;
+export function filterCompanies(companies, scope = 'regular') {
+  return companies.filter(c => scope === 'all' || (scope === 'excluded' ? isExcluded(c) : !isExcluded(c)));
+}

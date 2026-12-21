@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, Logo, CompanyBadge, Tag, SectionTitle } from './ui.jsx';
-import { stages, eventTypes, colors, isClosed, localDate, displayDate, relativeDay, loadWorkspace, saveWorkspace, upcomingEvents, actionStatuses } from './data.js';
+import { isExcluded, filterCompanies, stages, eventTypes, colors, isClosed, localDate, displayDate, relativeDay, loadWorkspace, saveWorkspace, upcomingEvents, actionStatuses } from './data.js';
 import { MailImport, ReviewEditor } from './ReviewFlow.jsx';
 import { analyzeMail } from './analyzeMail.js';
 import { applyAnalysisResult } from './applyAnalysis.js';
@@ -52,10 +52,10 @@ function EventRow({ event, company, onClick }) {
   </button>;
 }
 function Dashboard({ data, mode, navigate, openCompany, openEvent, switchMode, completeAction, busy }) {
-  const active = data.companies.filter(c => !isClosed(c.stage));
+  const active = data.companies.filter(c => !isClosed(c.stage) && !isExcluded(c));
   const upcoming = upcomingEvents(data.events).filter(e => active.some(c => c.id === e.companyId));
   const waiting = active.filter(c => c.stage === '結果待ち').length;
-  const pending = (data.reviews || []).filter(r => r.status === 'pending');
+  const pending = (data.reviews || []).filter(r => r.status === 'pending' && !data.companies.some(c => c.id === r.companyId && isExcluded(c)));
   const groups = stages.map((stage, i) => ({ stage, count: active.filter(c => c.stage === stage).length, color: palette[i % palette.length] })).filter(g => g.count);
   let cursor = 0;
   const gradient = groups.map(g => {
@@ -77,7 +77,7 @@ function Dashboard({ data, mode, navigate, openCompany, openEvent, switchMode, c
         <span className={`stat-icon ${color}`}><Icon name={icon} size={23}/></span>
         <span className="stat-label">{label}</span><span className="stat-value">{value}<small>{unit}</small></span>
       </button>)}</div>
-    <FollowUps companies={data.companies} events={data.events} busy={busy} onComplete={completeAction} onOpenEvent={openEvent} onOpenCompany={openCompany}/>
+    <FollowUps companies={filterCompanies(data.companies)} events={data.events.filter(e => !data.companies.some(c => c.id === e.companyId && isExcluded(c)))} busy={busy} onComplete={completeAction} onOpenEvent={openEvent} onOpenCompany={openCompany}/>
     <div className="dashboard-grid">
       <section className="panel upcoming"><SectionTitle icon="calendar" title="直近の予定" action="予定をすべて見る" onAction={() => navigate('calendar')}/>
         {upcoming.length ? <div className="event-list">{upcoming.slice(0, 3).map(e => <EventRow key={e.id} event={e} company={companyFor(e)} onClick={() => openEvent(e)}/>)}</div> : <Empty>今後の予定はありません。</Empty>}
@@ -163,6 +163,7 @@ export default function Workspace() {
   const [editor, setEditor] = useState(null);
   const [query, setQuery] = useState('');
   const [stageFilter, setStageFilter] = useState('');
+  const [companyScope, setCompanyScope] = useState('regular');
   const [menu, setMenu] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -171,7 +172,7 @@ export default function Workspace() {
   const initialMode = useRef(mode);
   const selected = data.companies.find(c => c.id === selectedId);
   const byId = (key) => data.companies.find(c => c.id === key);
-  const future = useMemo(() => upcomingEvents(data.events), [data.events]);
+  const future = useMemo(() => upcomingEvents(data.events).filter(e => !data.companies.some(c => c.id === e.companyId && isExcluded(c))), [data.events, data.companies]);
   const navigate = (p, stage = '') => { setPage(p); setSelectedId(null); setMenu(false); setQuery(''); setStageFilter(stage); setMessage(''); window.scrollTo(0,0); };
   const switchMode = (next) => {
     if (operation.current) return;
@@ -313,7 +314,7 @@ export default function Workspace() {
   const close = () => setEditor(null);
   const companyEvents = selected ? data.events.filter(e => e.companyId === selected.id).sort((a,b) => (b.date + b.time).localeCompare(a.date + a.time)) : [];
   const companyNotes = selected ? (data.notes || []).filter(n => n.companyId === selected.id).sort((a,b) => b.date.localeCompare(a.date)) : [];
-  const visibleCompanies = data.companies.filter(c => c.name.includes(query) && (!stageFilter || c.stage === stageFilter));
+  const visibleCompanies = filterCompanies(data.companies, companyScope).filter(c => c.name.includes(query) && (!stageFilter || c.stage === stageFilter));
   return <div className="app-shell">
     <aside className={`sidebar ${menu ? 'is-open' : ''}`}><Logo/><div className="nav-label">メニュー</div>
       <nav>{navigation.map(([key, icon, label]) => <button key={key} className={page === key ? 'active' : ''} onClick={() => navigate(key)}><Icon name={icon}/><span>{label}</span>{key === 'reviews' && pendingReviews.length > 0 && <b className="nav-count">{pendingReviews.length}</b>}</button>)}</nav>
@@ -330,8 +331,8 @@ export default function Workspace() {
       {(message || loadError) && <div className="status-message" role="status">{loadError || message}</div>}
       {selected ? <section className="panel detail">
         <button className="text-link" onClick={() => { setSelectedId(null); setPage('companies'); }}>← 企業一覧へ</button>
-        <div className="detail-head"><CompanyBadge company={badgeInfo(selected)}/><h2>{selected.name}</h2><Tag>{selected.stage}</Tag></div>
-        <div className="button-group"><button className="secondary-button" onClick={() => setEditor({ kind: 'company', item: selected })}>企業情報を編集</button><Primary onClick={() => newEvent(selected.id)}><Icon name="plus" size={16}/>イベントを登録</Primary></div>
+        <div className="detail-head"><CompanyBadge company={badgeInfo(selected)}/><h2>{selected.name}</h2><Tag>{selected.stage}</Tag>{isExcluded(selected) && <Tag>選考外</Tag>}</div>
+        <div className="button-group"><button className="secondary-button" disabled={busy} onClick={() => void commit({ ...data, companies: data.companies.map(c => c.id === selected.id ? { ...c, isExcluded: !isExcluded(c) } : c) }, isExcluded(selected) ? '選考外を解除しました。' : '選考外にしました。履歴は保持されます。')}>{isExcluded(selected) ? '選考外を解除' : '選考外にする'}</button><button className="secondary-button" onClick={() => setEditor({ kind: 'company', item: selected })}>企業情報を編集</button><Primary onClick={() => newEvent(selected.id)}><Icon name="plus" size={16}/>イベントを登録</Primary></div>
         <h3>企業研究メモ</h3><p className="preserve-lines">{selected.memo || 'メモはありません。'}</p>
         {selected.website && <><h3>Webサイト</h3><p>{selected.website}</p></>}
         <div className="subsection-heading"><h3>記録メモ</h3><button className="secondary-button" onClick={() => setEditor({ kind: 'note', companyId: selected.id })}><Icon name="plus" size={15}/>メモを追加</button></div>
@@ -340,8 +341,9 @@ export default function Workspace() {
         {companyEvents.length ? companyEvents.map(e => <React.Fragment key={e.id}><button className="history-row" onClick={() => openEvent(e)}><span><strong>{e.title}</strong><small>{eventLabel(e)} · {e.type} · {e.source}</small>{e.result && <small>結果 · {e.result}</small>}{(e.action || e.actionDue) && <small>次の対応 · {e.action || '未入力'}（{e.actionStatus === '完了' ? '完了' : dueLabel(e.actionDue)}）</small>}{e.memo && <small className="preserve-lines">メモ · {e.memo}</small>}</span><Icon name="chevron" size={17}/></button>{e.mailUrl && <a className="mail-link" href={e.mailUrl} target="_blank" rel="noreferrer">元メールを開く</a>}</React.Fragment>) : <Empty>イベントはまだありません。</Empty>}
       </section> : page === 'dashboard' ? <Dashboard data={data} mode={mode} navigate={navigate} openCompany={openCompany} openEvent={openEvent} switchMode={switchMode} completeAction={completeAction} busy={busy}/>
       : page === 'companies' ? <section className="panel list-panel"><div className="list-filters"><div className="search-box"><Icon name="search" size={18}/><input placeholder="企業名で検索" value={query} onChange={e => setQuery(e.target.value)}/></div>
+        <select aria-label="選考外の表示" value={companyScope} onChange={e => setCompanyScope(e.target.value)}><option value="regular">通常の企業</option><option value="excluded">選考外の企業</option><option value="all">すべての企業</option></select>
         <select aria-label="選考段階で絞り込み" value={stageFilter} onChange={e => setStageFilter(e.target.value)}><option value="">すべての段階</option>{stages.map(s => <option key={s}>{s}</option>)}</select></div>
-        {visibleCompanies.map((c,i) => <button className="company-row" key={c.id} onClick={() => openCompany(c)}><CompanyBadge company={badgeInfo(c,i)}/><span><strong>{c.name}</strong><small>{c.industry || '業界未入力'}</small></span><Tag>{c.stage}</Tag><Icon name="chevron" size={17}/></button>)}
+        {visibleCompanies.map((c,i) => <button className="company-row" key={c.id} onClick={() => openCompany(c)}><CompanyBadge company={badgeInfo(c,i)}/><span><strong>{c.name}</strong><small>{c.industry || '業界未入力'}</small></span><Tag>{isExcluded(c) ? '選考外' : c.stage}</Tag><Icon name="chevron" size={17}/></button>)}
         {!visibleCompanies.length && <Empty>{query || stageFilter ? '該当する企業はありません。' : '企業を登録して始めましょう。'}</Empty>}
       </section> : page === 'calendar' ? <section className="panel"><SectionTitle icon="calendar" title="今後の予定"/>
         {future.length ? future.map(e => <EventRow key={e.id} event={e} company={byId(e.companyId)} onClick={() => openEvent(e)}/>) : <Empty>今後の予定はありません。</Empty>}

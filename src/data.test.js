@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadWorkspace, saveWorkspace, emptyWorkspace, demoWorkspace, localDate, upcomingEvents, isClosed, relativeDay } from './data.js';
+import { loadWorkspace, saveWorkspace, emptyWorkspace, demoWorkspace, localDate, upcomingEvents, isClosed, relativeDay, isExcluded, filterCompanies } from './data.js';
 
 function memoryStorage() {
   const values = new Map();
@@ -45,4 +45,13 @@ test('relative days describe calendar dates across month and year boundaries', (
   assert.equal(relativeDay('2027-01-03', '2026-12-31'), '3日後');
   assert.equal(relativeDay('2026-12-28', '2026-12-31'), '3日前');
   assert.equal(relativeDay('', '2026-12-31'), '');
+});
+
+test('excluded companies remain available and can be restored', () => {
+  const companies = [{ id: 'a' }, { id: 'b', isExcluded: true }];
+  assert.equal(isExcluded(companies[0]), false);
+  assert.deepEqual(filterCompanies(companies), [companies[0]]);
+  assert.deepEqual(filterCompanies(companies, 'excluded'), [companies[1]]);
+  assert.deepEqual(filterCompanies(companies, 'all'), companies);
+  assert.deepEqual(filterCompanies([{ ...companies[1], isExcluded: false }]), [{ id: 'b', isExcluded: false }]);
 });
