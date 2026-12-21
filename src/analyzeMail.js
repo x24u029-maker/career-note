@@ -7,7 +7,7 @@ import { hasProcessedMail } from './mailDraft.js';
 export async function analyzeMail({ subject = '', body = '', ...context }, generate) {
   const { companies = [], events = [], reviews = [], messageId } = context;
   if (!messageId) return { status: 'pending', reason: 'メール識別子がありません。' };
-  if (hasProcessedMail(reviews, events, messageId)) {
+  if (hasProcessedMail(reviews, events, messageId, { retryFailed: true })) {
     return { status: 'duplicate' };
   }
   const input = { subject, body, companies };

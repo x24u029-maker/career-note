@@ -54,8 +54,11 @@ export function parseMailDraft({ subject = '', body = '', url = '' }, companies 
   };
 }
 
-export function duplicateMail(reviews, messageId) {
-  return Boolean(messageId && reviews.some(r => r.messageId === messageId));
+// A pending review left by a failed analysis holds no analysis result, so AI
+// analysis may be retried for that mail (`retryFailed`). Manual import still treats it as recorded.
+const isFailedAnalysis = r => r.status === 'pending' && r.analysisFailed === true;
+export function duplicateMail(reviews, messageId, { retryFailed = false } = {}) {
+  return Boolean(messageId && reviews.some(r => r.messageId === messageId && !(retryFailed && isFailedAnalysis(r))));
 }
 
 // Only an explicit review may update the current stage. Older records cannot do so.
@@ -64,6 +67,6 @@ export function canUpdateStage(date, companyEvents, today = localDate()) {
 }
 
 // A message may already be recorded as either a review or an event.
-export function hasProcessedMail(reviews, events, messageId) {
-  return Boolean(messageId && (duplicateMail(reviews, messageId) || events.some(e => e.messageId === messageId)));
+export function hasProcessedMail(reviews, events, messageId, options) {
+  return Boolean(messageId && (duplicateMail(reviews, messageId, options) || events.some(e => e.messageId === messageId)));
 }
